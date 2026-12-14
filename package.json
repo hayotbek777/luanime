@@ -1,0 +1,34 @@
+{
+  "name": "lua-anime",
+  "version": "1.0.0",
+  "description": "LUA ANIME — Telegram Mini App: anime filmlar va seriallar (bepul)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "bot": "node bot/bot.js",
+    "bot:check": "node scripts/check-bot.mjs",
+    "bot:set-menu": "node bot/set-webapp.js",
+    "seed": "node scripts/seed.mjs",
+    "test:e2e": "node scripts/e2e.mjs",
+    "test:e2e:prod": "node scripts/e2e.mjs --prod"
+  },
+  "dependencies": {
+    "hls.js": "^1.5.13",
+    "mongoose": "^9.13.4",
+    "next": "^15.3.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^12.0.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.35"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}

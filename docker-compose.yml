@@ -1,0 +1,14 @@
+# Lokal MongoDB (ixtiyoriy). Ishga tushirish:  docker compose up -d
+# Keyin .env.local ga yozing:  MONGODB_URI=mongodb://127.0.0.1:27017/lua-anime
+services:
+  mongo:
+    image: mongo:7
+    container_name: lua-anime-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - lua-anime-data:/data/db
+
+volumes:
+  lua-anime-data:
