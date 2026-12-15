@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Episode, WatchHistory } from "@/lib/models";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, rateLimitUser } from "@/lib/auth";
 import { jsonOk, jsonError, readJson, handleError, paginationParams } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +52,7 @@ export async function GET(request) {
 export async function PUT(request) {
   try {
     const user = await requireAuth(request);
+    rateLimitUser(user, "history", 180);
     await connectDB();
     const body = await readJson(request);
     if (!body || !mongoose.isValidObjectId(body.episodeId || "")) {

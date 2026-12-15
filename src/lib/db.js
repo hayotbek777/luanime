@@ -18,7 +18,7 @@ async function connectWithMemoryFallback() {
     global.__luaMongo.memory = await MongoMemoryServer.create();
   }
   const uri = global.__luaMongo.memory.getUri("lua-anime");
-  return mongoose.connect(uri, { serverSelectionTimeoutMS: 20000 });
+  return mongoose.connect(uri, { serverSelectionTimeoutMS: 20000, maxPoolSize: 10 });
 }
 
 export async function connectDB() {
@@ -29,7 +29,7 @@ export async function connectDB() {
     global.__luaMongo.promise = (async () => {
       const uri = process.env.MONGODB_URI;
       if (uri) {
-        return mongoose.connect(uri, { serverSelectionTimeoutMS: 20000 });
+        return mongoose.connect(uri, { serverSelectionTimeoutMS: 20000, maxPoolSize: 10 });
       }
       if (process.env.NODE_ENV === "production") {
         throw new Error(

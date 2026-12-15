@@ -1,4 +1,5 @@
 import { jsonOk, jsonError, readJson } from "@/lib/http";
+import { checkRateLimit, clientIp } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -45,12 +46,24 @@ async function sendMessage(chatId, text, withWebAppButton = false) {
 }
 
 export async function POST(request) {
+  const rl = checkRateLimit({ key: `webhook:${clientIp(request)}`, limit: 120, windowMs: 60000 });
+  if (!rl.ok) {
+    return Response.json(
+      { ok: false, error: `Juda ko'p so'rov yuborildi. ${rl.retryAfterSec} soniyadan keyin qayta urining.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (secret) {
     const provided = request.headers.get("x-telegram-bot-api-secret-token");
     if (provided !== secret) {
       return jsonError("Ruxsat etilmagan webhook so'rovi.", 401);
     }
+  } else if (process.env.NODE_ENV === "production") {
+    // Fail-closed: production'da secret bo'lmasa hech qanday POST qabul qilinmaydi.
+    // (Aks holda har kim botga soxta update yuborib, xabar jo'natishga majbur qilishi mumkin.)
+    console.error("[LUA ANIME] Webhook: TELEGRAM_WEBHOOK_SECRET production'da belgilanmagan — so'rov rad etildi.");
+    return jsonError("Server sozlanmagan: webhook secret'i kiritilmagan.", 503);
   }
 
   const update = await readJson(request);

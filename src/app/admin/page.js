@@ -248,7 +248,10 @@ export default function AdminPage() {
       if (!v.ok) throw new Error(v.error);
 
       if (editingEpisodeId) {
-        await apiRequest(`/api/episodes/${editingEpisodeId}`, { method: "PUT", body });
+        await apiRequest(`/api/episodes/${editingEpisodeId}`, {
+          method: "PUT",
+          body: { ...body, seasonId: episodeSeasonId || null },
+        });
         say("success", "Epizod yangilandi.");
       } else {
         await apiRequest("/api/episodes", {

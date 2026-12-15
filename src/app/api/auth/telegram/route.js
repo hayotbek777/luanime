@@ -1,5 +1,6 @@
 import { requireAuth, serializeUser } from "@/lib/auth";
 import { jsonOk, jsonError, readJson, handleError } from "@/lib/http";
+import { clientIp, enforceRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request) {
   try {
+    enforceRateLimit(`auth:${clientIp(request)}`, 60, 60000);
     const body = (await readJson(request)) || {};
     const user = await requireAuth(request, { initData: body.initData });
     return jsonOk({ ok: true, user: serializeUser(user) });

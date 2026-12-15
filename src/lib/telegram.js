@@ -61,15 +61,21 @@ export function validateInitData(initData, botToken) {
     throw new TelegramAuthError("Telegram imzosi tekshiruvdan o'tmadi.");
   }
 
-  // auth_date bo'yicha eskirgan ma'lumotlarni rad etamiz
-  const authDate = Number(params.get("auth_date") || 0);
-  if (authDate) {
-    const now = Math.floor(Date.now() / 1000);
-    if (now - authDate > MAX_AUTH_AGE_SECONDS) {
-      throw new TelegramAuthError(
-        "Kirish muddati tugagan. Ilovani yopib, Telegramdan qayta oching."
-      );
-    }
+  // auth_date majburiy: yo'q bo'lsa ham, kelajakda bo'lsa ham rad etamiz
+  const authDateRaw = params.get("auth_date");
+  const authDate = Number(authDateRaw || 0);
+  if (!authDateRaw || !Number.isFinite(authDate) || authDate <= 0) {
+    throw new TelegramAuthError("Telegram kirish vaqti (auth_date) topilmadi.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (authDate > now + 300) {
+    // 5 daqiqa soat farqiga ruxsat, undan kelajak — shubhali
+    throw new TelegramAuthError("Telegram kirish vaqti noto'g'ri (kelajakdagi).");
+  }
+  if (now - authDate > MAX_AUTH_AGE_SECONDS) {
+    throw new TelegramAuthError(
+      "Kirish muddati tugagan. Ilovani yopib, Telegramdan qayta oching."
+    );
   }
 
   let user = null;

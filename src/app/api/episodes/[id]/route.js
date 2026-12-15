@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
-import { Episode, WatchHistory } from "@/lib/models";
+import { Episode, Season, WatchHistory } from "@/lib/models";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { validateEpisodeBody, videoTypeOf } from "@/lib/validate";
 import { jsonOk, jsonError, readJson, handleError } from "@/lib/http";
@@ -59,19 +59,39 @@ export async function PUT(request, { params }) {
     if (!v.ok) return jsonError(v.error, 400);
     delete v.data._videoType;
 
-    if (v.data.episodeNumber && v.data.episodeNumber !== episode.episodeNumber) {
+    // Mavsumni o'zgartirish (ixtiyoriy): seasonId=null/"" — film, ObjectId — o'sha mavsum
+    let targetSeasonId = episode.seasonId || null;
+    const seasonChanged = Object.prototype.hasOwnProperty.call(body, "seasonId");
+    if (seasonChanged) {
+      if (body.seasonId === null || body.seasonId === "") {
+        targetSeasonId = null;
+      } else if (mongoose.isValidObjectId(body.seasonId)) {
+        const season = await Season.findById(body.seasonId);
+        if (!season) return jsonError("Mavsum topilmadi.", 404);
+        if (String(season.animeId) !== String(episode.animeId)) {
+          return jsonError("Tanlangan mavsum bu animega tegishli emas.", 400);
+        }
+        targetSeasonId = season._id;
+      } else {
+        return jsonError("Mavsum identifikatori noto'g'ri.", 400);
+      }
+    }
+
+    const targetEpisodeNumber = v.data.episodeNumber ?? episode.episodeNumber;
+    if (targetEpisodeNumber !== episode.episodeNumber || seasonChanged) {
       const filter = {
         animeId: episode.animeId,
-        episodeNumber: v.data.episodeNumber,
+        episodeNumber: targetEpisodeNumber,
         _id: { $ne: episode._id },
       };
-      if (episode.seasonId) filter.seasonId = episode.seasonId;
+      if (targetSeasonId) filter.seasonId = targetSeasonId;
       else filter.seasonId = null;
       if (await Episode.exists(filter)) {
         return jsonError("Bu mavsumda bunday epizod raqami allaqachon mavjud.", 409);
       }
     }
     Object.assign(episode, v.data);
+    if (seasonChanged) episode.seasonId = targetSeasonId;
     await episode.save();
     return jsonOk({ ok: true, episode: episode.toObject() });
   } catch (err) {

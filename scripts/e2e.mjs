@@ -356,6 +356,53 @@ async function main() {
     });
     check("to'g'ri secret bilan webhook 200", r.status === 200);
 
+    // ------------------------------------------------------------ Mavsum/Epizod PUT/DELETE + ko'chirish
+    console.log("\n— Mavsum/epizod yangilash, ko'chirish, o'chirish —");
+    r = await req("/api/seasons", { method: "POST", initData: adminInit(), body: { animeId, seasonNumber: 2, title: "2-mavsum" } });
+    check("2-mavsum yaratiladi (201)", r.status === 201);
+    const season2 = r.json?.season;
+    r = await req("/api/seasons", { method: "POST", initData: adminInit(), body: { animeId: film._id, seasonNumber: 1, title: "Film mavsumi" } });
+    check("boshqa animega mavsum yaratiladi (201)", r.status === 201);
+    const filmSeason = r.json?.season;
+
+    r = await req(`/api/seasons/${season2._id}`, { method: "PUT", initData: adminInit(), body: { title: "Ikkinchi mavsum" } });
+    check("admin mavsumni yangilaydi (200)", r.status === 200 && r.json.season.title === "Ikkinchi mavsum");
+    r = await req(`/api/seasons/${season._id}`, { method: "PUT", initData: adminInit(), body: { seasonNumber: 2 } });
+    check("mavsum raqami dublikatida 409", r.status === 409);
+
+    r = await req(`/api/episodes/${ep2._id}`, { method: "PUT", initData: adminInit(), body: { seasonId: season2._id } });
+    check("epizod 2-mavsumga ko'chiriladi (200)", r.status === 200 && String(r.json.episode.seasonId) === String(season2._id));
+    r = await req(`/api/episodes/${ep1._id}`, { method: "PUT", initData: adminInit(), body: { seasonId: season2._id, episodeNumber: 2 } });
+    check("ko'chirishda dublikat raqam 409", r.status === 409);
+    r = await req(`/api/episodes/${ep1._id}`, { method: "PUT", initData: adminInit(), body: { seasonId: season2._id } });
+    check("ep1 ham 2-mavsumga o'tadi (200)", r.status === 200);
+    r = await req(`/api/episodes/${ep2._id}`, { method: "PUT", initData: adminInit(), body: { seasonId: filmSeason._id } });
+    check("boshqa animening mavsumiga ko'chirish 400", r.status === 400);
+    r = await req(`/api/episodes/${ep2._id}`, { method: "PUT", initData: adminInit(), body: { seasonId: null } });
+    check("epizod film (mavsumssiz) qilinadi (200)", r.status === 200 && !r.json.episode.seasonId);
+    r = await req(`/api/episodes/${ep2._id}`, { method: "PUT", initData: adminInit(), body: { title: "Davomi (yangilandi)" } });
+    check("admin epizod sarlavhasini yangilaydi (200)", r.status === 200 && String(r.json.episode.title).includes("yangilandi"));
+
+    r = await req("/api/episodes", { method: "POST", initData: adminInit(), body: { animeId, seasonId: season2._id, episodeNumber: 99, title: "O'chiriladigan", videoUrl: "https://example.com/temp.mp4" } });
+    check("vaqtinchalik epizod yaratiladi (201)", r.status === 201);
+    const epTemp = r.json?.episode;
+    r = await req(`/api/episodes/${epTemp._id}`, { method: "DELETE", initData: adminInit() });
+    check("admin epizodni o'chiradi (200)", r.status === 200);
+    r = await req(`/api/episodes/${epTemp._id}`, { initData: userInit() });
+    check("o'chirilgan epizod 404", r.status === 404);
+
+    r = await req("/api/seasons", { method: "POST", initData: adminInit(), body: { animeId, seasonNumber: 3, title: "O'chiriladigan mavsum" } });
+    const season3 = r.json?.season;
+    r = await req("/api/episodes", { method: "POST", initData: adminInit(), body: { animeId, seasonId: season3._id, episodeNumber: 1, title: "Mavsum epizodi", videoUrl: "https://example.com/s3e1.mp4" } });
+    check("3-mavsum epizodi yaratiladi (201)", r.status === 201);
+    const epSeason3 = r.json?.episode;
+    r = await req(`/api/seasons/${season3._id}`, { method: "DELETE", initData: adminInit() });
+    check("admin mavsumni o'chiradi (200)", r.status === 200);
+    r = await req(`/api/episodes/${epSeason3._id}`, { initData: userInit() });
+    check("cascade: mavsum epizodi ham o'chdi (404)", r.status === 404);
+    r = await req(`/api/seasons?animeId=${animeId}`, { initData: adminInit() });
+    check("cascade: mavsum ro'yxatda yo'q", r.status === 200 && !r.json.items.some((s) => String(s._id) === String(season3._id)));
+
     // ------------------------------------------------------------ Yangilash va o'chirish (cascade)
     console.log("\n— Yangilash / cascade o'chirish —");
     r = await req("/api/anime/temir-odamlar", {

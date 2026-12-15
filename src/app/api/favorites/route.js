@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Anime, Favorite } from "@/lib/models";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, rateLimitUser } from "@/lib/auth";
 import { jsonOk, jsonError, readJson, handleError } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +33,7 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const user = await requireAuth(request);
+    rateLimitUser(user, "fav-write", 120);
     await connectDB();
     const body = await readJson(request);
     if (!body || !mongoose.isValidObjectId(body.animeId || "")) {
@@ -63,6 +64,7 @@ export async function POST(request) {
 export async function DELETE(request) {
   try {
     const user = await requireAuth(request);
+    rateLimitUser(user, "fav-write", 120);
     await connectDB();
     const { searchParams } = new URL(request.url);
     if (searchParams.get("all") === "true") {

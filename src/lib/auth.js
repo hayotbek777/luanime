@@ -6,6 +6,7 @@ import {
   isDevAuthEnabled,
   TelegramAuthError,
 } from "./telegram";
+import { enforceRateLimit } from "./rateLimit";
 
 /**
  * Server tomondagi autentifikatsiya.
@@ -63,24 +64,24 @@ export function telegramUserFromRequest(request, initDataOverride) {
 async function upsertUser(tgUser) {
   await connectDB();
   const role = isAdminId(tgUser.id) ? "admin" : "user";
-  let user = await User.findOne({ telegramId: tgUser.id });
-  if (!user) {
-    user = await User.create({
-      telegramId: tgUser.id,
-      username: tgUser.username || "",
-      firstName: tgUser.firstName || "",
-      photoUrl: tgUser.photoUrl || "",
-      role,
-      blocked: false,
-    });
-  } else {
-    user.username = tgUser.username ?? user.username;
-    user.firstName = tgUser.firstName || user.firstName;
-    if (tgUser.photoUrl) user.photoUrl = tgUser.photoUrl;
-    user.role = role; // ADMIN_TELEGRAM_IDS o'zgarsa rol ham yangilanadi
-    await user.save();
+  // Atomik upsert: parallel birinchi kirishlarda ham bitta yozuv yaratiladi.
+  // `blocked` maydoni $set ga kiritilmaydi — mavjud qiymat saqlanadi,
+  // yangi yozuvda schema default (false) ishlaydi.
+  const update = { $set: { role } };
+  if (tgUser.username != null) update.$set.username = tgUser.username;
+  if (tgUser.firstName) update.$set.firstName = tgUser.firstName;
+  if (tgUser.photoUrl) update.$set.photoUrl = tgUser.photoUrl;
+  const options = { new: true, upsert: true, setDefaultsOnInit: true };
+  try {
+    return await User.findOneAndUpdate({ telegramId: tgUser.id }, update, options);
+  } catch (err) {
+    // Juda kam holatda ikkita parallel insert unique indeksga urilishi mumkin —
+    // yozuv endi mavjud bo'lgani uchun ikkinchi urinish yangilash sifatida o'tadi.
+    if (err && err.code === 11000) {
+      return User.findOneAndUpdate({ telegramId: tgUser.id }, update, options);
+    }
+    throw err;
   }
-  return user;
 }
 
 /** Majburiy autentifikatsiya: foydalanuvchini baza yozuvi bilan qaytaradi. */
@@ -112,12 +113,18 @@ export async function optionalAuth(request) {
   }
 }
 
+/** Foydalanuvchi bo'yicha bucket limiti (history/favorites kabi endpointlar uchun). */
+export function rateLimitUser(user, bucket, limit) {
+  enforceRateLimit(`${bucket}:${user.telegramId}`, limit, 60000);
+}
+
 /** Har bir admin endpoint shaxsan shu tekshiruvdan o'tishi shart. */
 export async function requireAdmin(request, opts) {
   const user = await requireAuth(request, opts);
   if (user.role !== "admin") {
     throw new AuthError("Bu amal faqat administratorlar uchun.", 403);
   }
+  rateLimitUser(user, "admin", 180);
   return user;
 }
 
